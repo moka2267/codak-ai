@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
+import { supabase } from "../../../supabase";
 
 export async function POST(req: Request) {
   try {
     const { prompt } = await req.json();
 
-    const response = await fetch("https://" + "api." + "groq.com" + "/openai/v1/chat/completions", {
+    const response = await fetch("https://groq.com", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -28,8 +29,22 @@ export async function POST(req: Request) {
     });
 
     const data = await response.json();
+
+    if (!response.ok) {
+      return NextResponse.json({ error: data.error?.message || "Groq API Error" }, { status: 500 });
+    }
+
     let code = data.choices?.[0]?.message?.content || "";
     code = code.replace(/```html/g, "").replace(/```/g, "").trim();
+
+    if (code) {
+      await supabase.from("generated_sites").insert([
+        {
+          prompt: prompt,
+          generated_code: code,
+        },
+      ]);
+    }
 
     return NextResponse.json({ code });
   } catch (error) {
