@@ -1,143 +1,515 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { supabase } from "../supabase";
+
+const OWNER_EMAIL = process.env.NEXT_PUBLIC_OWNER_EMAIL || "";
+
+const SUPPORTED_CURRENCIES = [
+  { code: "USD", symbol: "$", name: "الدولار الأمريكي (USD)", minWithdraw: 10 },
+  { code: "EUR", symbol: "€", name: "اليورو الأوروبي (EUR)", minWithdraw: 10 },
+  { code: "GBP", symbol: "£", name: "الجنيه الإسترليني (GBP)", minWithdraw: 10 },
+  { code: "SAR", symbol: "ر.س", name: "الريال السعودي (SAR)", minWithdraw: 50 },
+  { code: "AED", symbol: "د.إ", name: "الدرهم الإماراتي (AED)", minWithdraw: 50 },
+  { code: "KWD", symbol: "د.ك", name: "الدينار الكويتي (KWD)", minWithdraw: 5 },
+  { code: "QAR", symbol: "ر.ق", name: "الريال القطري (QAR)", minWithdraw: 50 },
+  { code: "BHD", symbol: "د.ب", name: "الدينار البحريني (BHD)", minWithdraw: 5 },
+  { code: "OMR", symbol: "ر.ع", name: "الريال العماني (OMR)", minWithdraw: 5 },
+  { code: "EGP", symbol: "ج.م", name: "الجنيه المصري (EGP)", minWithdraw: 250 },
+];
 
 export default function Home() {
-  const [prompt, setPrompt] = useState("");
-  const [generatedCode, setGeneratedCode] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [lang, setLang] = useState<"en" | "ar">("en");
+  const [user, setUser] = useState<any>(null);
+  const [authMode, setAuthMode] = useState<"login" | "register">("register");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
 
-  const t = {
-    en: {
-      title: "Codak AI",
-      subtitle: "Describe any website, SaaS, or online store — our AI builds it in seconds.",
-      placeholder: "Example: Build a luxury watch e-commerce store with a dark and gold theme, product cards, and a checkout button...",
-      button: "Build Platform Now 🚀",
-      loading: "Building your platform...",
-      preview: "Live Platform Preview",
-      copy: "Copy Code",
-      download: "Download HTML",
-      feeNote: "Powered by Codak AI • 10% platform commission applies on store sales",
-      switchBtn: "العربية",
-    },
-    ar: {
-      title: "منصة كودك AI",
-      subtitle: "اكتب وصف أي موقع أو متجر إلكتروني — وسيقوم الذكاء الاصطناعي ببرمجته في ثوانٍ.",
-      placeholder: "مثال: أريد متجر إلكتروني لبيع الساعات الفاخرة باللون الأسود والذهبي مع بطاقات منتجات وزر شراء...",
-      button: "اصنع المنصة الآن 🚀",
-      loading: "جاري بناء منصتك...",
-      preview: "معاينة حية للمنصة المُنشأة",
-      copy: "نسخ الكود",
-      download: "تحميل الملف",
-      feeNote: "مدعوم بواسطة كودك AI • تطبق عمولة 10% على مبيعات المتاجر",
-      switchBtn: "English",
-    },
-  }[lang];
+  const [selectedCurrency, setSelectedCurrency] = useState("USD");
+  const [projects, setProjects] = useState<any[]>([]);
+  const [userBalances, setUserBalances] = useState<Record<string, number>>({});
+  const [ownerProfits, setOwnerProfits] = useState<Record<string, number>>({});
+
+  const [prompt, setPrompt] = useState("");
+  const [autoReply, setAutoReply] = useState("أهلاً بك! كيف يمكنني مساعدتك اليوم؟");
+  const [code, setCode] = useState("");
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<"preview" | "code">("preview");
+
+  const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+  const [payoutMethod, setPayoutMethod] = useState("PayPal");
+  const [payoutDetails, setPayoutDetails] = useState("");
+
+  const isOwner = user?.email && user.email.toLowerCase() === OWNER_EMAIL.toLowerCase();
+  const currentCurrencyObj =
+    SUPPORTED_CURRENCIES.find((c) => c.code === selectedCurrency) || SUPPORTED_CURRENCIES.at(0)!;
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      const currentUser = session?.user ?? null;
+      setUser(currentUser);
+      if (currentUser?.email) loadUserData(currentUser.email);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const currentUser = session?.user ?? null;
+      setUser(currentUser);
+      if (currentUser?.email) loadUserData(currentUser.email);
+    });
+
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  const loadUserData = async (userEmail: string) => {
+    const { data: userProjects } = await supabase
+      .from("projects")
+      .select("*")
+      .eq("user_email", userEmail)
+      .order("created_at", { ascending: false });
+    if (userProjects) setProjects(userProjects);
+
+    const { data: userSales } = await supabase
+      .from("sales")
+      .select("currency, seller_net")
+      .eq("seller_email", userEmail);
+
+    if (userSales) {
+      const balances: Record<string, number> = {};
+      userSales.forEach((s) => {
+        balances[s.currency] = (balances[s.currency] || 0) + Number(s.seller_net || 0);
+      });
+      setUserBalances(balances);
+    }
+
+    if (userEmail.toLowerCase() === OWNER_EMAIL.toLowerCase()) {
+      const { data: allSales } = await supabase.from("sales").select("currency, owner_fee");
+      if (allSales) {
+        const profits: Record<string, number> = {};
+        allSales.forEach((s) => {
+          profits[s.currency] = (profits[s.currency] || 0) + Number(s.owner_fee || 0);
+        });
+        setOwnerProfits(profits);
+      }
+    }
+  };
+
+  const handleAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthLoading(true);
+    try {
+      if (authMode === "register") {
+        const { data, error } = await supabase.auth.signUp({ email, password });
+        if (error && error.message.toLowerCase().includes("already")) {
+          const { data: loginData, error: loginErr } = await supabase.auth.signInWithPassword({ email, password });
+          if (loginErr) alert("خطأ في الدخول: " + loginErr.message);
+          else if (loginData.user) setUser(loginData.user);
+        } else if (error) {
+          alert("خطأ: " + error.message);
+        } else if (data.user) {
+          setUser(data.user);
+        }
+      } else {
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) alert("خطأ في الدخول: " + error.message);
+        else if (data.user) setUser(data.user);
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleWithdrawRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const available = userBalances[selectedCurrency] || 0;
+
+    if (available < currentCurrencyObj.minWithdraw) {
+      alert(
+        `الحد الأدنى للسحب بعملة ${currentCurrencyObj.code} هو ${currentCurrencyObj.minWithdraw} ${currentCurrencyObj.symbol}`
+      );
+      return;
+    }
+
+    const { error } = await supabase.from("withdrawal_requests").insert([
+      {
+        user_email: user.email,
+        currency: selectedCurrency,
+        amount: available,
+        payout_method: payoutMethod,
+        payout_details: payoutDetails,
+      },
+    ]);
+
+    if (!error) {
+      alert(`تم إرسال طلب سحب بقيمة ${available.toFixed(2)} ${selectedCurrency} بنجاح!`);
+      setShowWithdrawModal(false);
+    }
+  };
 
   const handleGenerate = async () => {
-    if (!prompt.trim()) return;
+    if (!prompt.trim() || loading) return;
     setLoading(true);
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({
+          prompt: `${prompt} (استخدم عملة ${currentCurrencyObj.name} في الأسعار)`,
+          currentCode: code,
+          autoReply,
+        }),
       });
       const data = await res.json();
-      if (data.code) {
-        setGeneratedCode(data.code);
+      if (!res.ok || data.error) {
+        alert(data.error || "خطأ في التوليد");
       } else {
-        alert(lang === "en" ? "Error generating code. Check your API Key." : "حدث خطأ. تأكد من مفتاح API.");
+        setCode(data.code);
+        const { data: saved } = await supabase
+          .from("projects")
+          .insert([
+            {
+              user_email: user.email,
+              title: prompt.slice(0, 40),
+              prompt,
+              code: data.code,
+              auto_reply: autoReply,
+            },
+          ])
+          .select()
+          .single();
+
+        if (saved) {
+          setActiveProjectId(saved.id);
+          loadUserData(user.email);
+        }
+        setPrompt("");
+        setActiveTab("preview");
       }
-    } catch {
-      alert(lang === "en" ? "Connection error" : "خطأ في الاتصال");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleDownload = () => {
-    const blob = new Blob([generatedCode], { type: "text/html" });
+    const blob = new Blob([code], { type: "text/html" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "my-platform.html";
+    a.download = "codek-ai-site.html";
     a.click();
   };
+  if (!user) {
+    return (
+      <div dir="rtl" className="min-h-screen bg-gray-950 text-white font-sans flex flex-col justify-between">
+        <header className="border-b border-gray-800 px-6 py-4 flex justify-between items-center max-w-7xl mx-auto w-full">
+          <span className="text-2xl font-extrabold text-blue-400">كودك AI • Codek Global</span>
+          <button
+            type="button"
+            onClick={() => setAuthMode(authMode === "login" ? "register" : "login")}
+            className="text-sm border border-gray-700 hover:border-gray-500 px-4 py-1.5 rounded-lg"
+          >
+            {authMode === "login" ? "إنشاء حساب جديد" : "تسجيل الدخول"}
+          </button>
+        </header>
+
+        <main className="max-w-6xl mx-auto px-6 py-16 grid md:grid-cols-2 gap-12 items-center">
+          <div>
+            <span className="bg-blue-950 text-blue-300 border border-blue-800 text-xs px-3 py-1 rounded-full">
+              يدعم جميع العملات العالمية: USD • EUR • GBP • SAR • AED • KWD • EGP
+            </span>
+            <h1 className="text-4xl md:text-5xl font-extrabold mt-4 mb-6 leading-tight">
+              ابنِ موقعك بالذكاء الاصطناعي <span className="text-blue-400">وبِع بأي عملة في العالم</span>
+            </h1>
+            <p className="text-gray-400 text-lg leading-relaxed">
+              منصة سحابية عالمية لبناء المواقع والمتاجر مع ردود آلية ذكية. ابدأ مجاناً واسحب أرباحك بعملتك المحلية أو الدولية (عمولة المنصة 10% فقط عند البيع).
+            </p>
+          </div>
+
+          <form onSubmit={handleAuth} className="bg-gray-900 border border-gray-800 p-8 rounded-2xl space-y-4">
+            <h2 className="text-xl font-bold">
+              {authMode === "register" ? "إنشاء حساب عالمي مجاني" : "تسجيل الدخول"}
+            </h2>
+            <input
+              type="email"
+              required
+              placeholder="البريد الإلكتروني"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full bg-gray-800 border border-gray-700 rounded-lg p-3 text-sm outline-none"
+            />
+            <input
+              type="password"
+              required
+              minLength={6}
+              placeholder="كلمة المرور"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full bg-gray-800 border border-gray-700 rounded-lg p-3 text-sm outline-none"
+            />
+            <button
+              type="submit"
+              disabled={authLoading}
+              className="w-full bg-blue-600 hover:bg-blue-700 py-3 rounded-lg font-bold transition"
+            >
+              {authLoading ? "جاري التحميل..." : authMode === "register" ? "ابدأ الآن مجاناً 🚀" : "دخول"}
+            </button>
+          </form>
+        </main>
+
+        <footer className="border-t border-gray-900 p-4 text-center text-xs text-gray-500">
+          Codek AI Global Multi-Currency Platform © 2026
+        </footer>
+      </div>
+    );
+  }
 
   return (
-    <div dir={lang === "ar" ? "rtl" : "ltr"} className="min-h-screen bg-slate-950 text-white font-sans">
-      {/* Navbar */}
-      <nav className="border-b border-slate-800 px-6 py-4 flex justify-between items-center max-w-6xl mx-auto">
-        <div className="text-2xl font-extrabold bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">
-          {t.title}
+    <div dir="rtl" className="flex flex-col h-screen bg-gray-950 text-white font-sans">
+      {isOwner && (
+        <div className="bg-amber-500/15 border-b border-amber-500/40 px-6 py-2 flex flex-wrap justify-between items-center text-xs gap-2">
+          <div className="flex items-center gap-2 text-amber-300 font-bold flex-wrap">
+            <span>👑 أرباح المالك الصافية (10%):</span>
+            {Object.keys(ownerProfits).length === 0 ? (
+              <span className="bg-amber-500/20 px-2 py-0.5 rounded">$0.00 USD</span>
+            ) : (
+              Object.entries(ownerProfits).map(([curr, val]) => (
+                <span key={curr} className="bg-amber-500/20 px-2.5 py-0.5 rounded text-amber-200">
+                  {val.toFixed(2)} {curr}
+                </span>
+              ))
+            )}
+          </div>
+          <span className="text-amber-400/80">لوحة المالك الخاصة</span>
         </div>
-        <button
-          onClick={() => setLang(lang === "en" ? "ar" : "en")}
-          className="bg-slate-800 hover:bg-slate-700 px-4 py-1.5 rounded-lg text-sm font-medium border border-slate-700 transition"
-        >
-          🌐 {t.switchBtn}
-        </button>
-      </nav>
+      )}
 
-      {/* Main Content */}
-      <main className="max-w-5xl mx-auto px-6 py-12">
-        <div className="text-center mb-10">
-          <h1 className="text-4xl md:text-5xl font-bold mb-4">{t.title}</h1>
-          <p className="text-slate-400 text-lg max-w-2xl mx-auto">{t.subtitle}</p>
-        </div>
-
-        {/* Prompt Input Box */}
-        <div className="bg-slate-900 border border-slate-800 p-6 rounded-2xl shadow-2xl mb-10">
-          <textarea
-            className="w-full p-4 bg-slate-950 border border-slate-800 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition"
-            rows={4}
-            placeholder={t.placeholder}
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-          />
-          <div className="flex flex-col sm:flex-row justify-between items-center mt-4 gap-4">
-            <span className="text-xs text-slate-500">{t.feeNote}</span>
+      <header className="h-14 bg-gray-900 border-b border-gray-800 px-6 flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <span className="text-xl font-extrabold text-blue-400">كودك AI</span>
+          <div className="flex gap-1 bg-gray-800 p-1 rounded-lg">
             <button
-              onClick={handleGenerate}
-              disabled={loading}
-              className="w-full sm:w-auto px-8 py-3 bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-500 hover:to-emerald-500 rounded-xl font-bold text-base shadow-lg transition disabled:opacity-50"
+              type="button"
+              onClick={() => setActiveTab("preview")}
+              className={`px-3 py-1 rounded text-xs ${activeTab === "preview" ? "bg-blue-600" : "text-gray-400"}`}
             >
-              {loading ? t.loading : t.button}
+              معاينة
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("code")}
+              className={`px-3 py-1 rounded text-xs ${activeTab === "code" ? "bg-blue-600" : "text-gray-400"}`}
+            >
+              الكود
             </button>
           </div>
         </div>
 
-        {/* Live Preview Section */}
-        {generatedCode && (
-          <div className="bg-white rounded-2xl overflow-hidden shadow-2xl border border-slate-700">
-            <div className="bg-slate-800 px-4 py-3 text-sm text-slate-200 flex flex-wrap justify-between items-center gap-2">
-              <span className="font-semibold">✨ {t.preview}</span>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(generatedCode);
-                    alert(lang === "en" ? "Copied!" : "تم النسخ!");
-                  }}
-                  className="bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg text-white text-xs font-medium transition"
-                >
-                  {t.copy}
-                </button>
-                <button
-                  onClick={handleDownload}
-                  className="bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-lg text-white text-xs font-medium transition"
-                >
-                  {t.download}
-                </button>
+        <div className="flex items-center gap-3">
+          <div className="bg-gray-800 border border-gray-700 px-2.5 py-1 rounded-lg flex items-center gap-2 text-xs">
+            <select
+              value={selectedCurrency}
+              onChange={(e) => setSelectedCurrency(e.target.value)}
+              className="bg-gray-900 text-white border border-gray-700 rounded px-2 py-1 text-xs outline-none"
+            >
+              {SUPPORTED_CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} ({c.symbol})
+                </option>
+              ))}
+            </select>
+
+            <span className="font-bold text-emerald-400">
+              {(userBalances[selectedCurrency] || 0).toFixed(2)} {currentCurrencyObj.symbol}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setShowWithdrawModal(true)}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded text-[11px] font-bold"
+            >
+              سحب
+            </button>
+          </div>
+
+          {code && (
+            <button
+              type="button"
+              onClick={handleDownload}
+              className="bg-gray-800 hover:bg-gray-700 border border-gray-700 px-3 py-1.5 rounded-lg text-xs"
+            >
+              تحميل HTML ⬇️
+            </button>
+          )}
+
+          {activeProjectId && (
+            <a
+              href={`/site/${activeProjectId}`}
+              target="_blank"
+              className="bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg text-xs font-bold"
+            >
+              رابط الموقع 🌐
+            </a>
+          )}
+
+          <button
+            type="button"
+            onClick={async () => {
+              await supabase.auth.signOut();
+              setUser(null);
+            }}
+            className="text-xs text-red-400 hover:underline mr-2"
+          >
+            خروج
+          </button>
+        </div>
+      </header>
+
+      <div className="flex flex-1 overflow-hidden">
+        <aside className="w-80 bg-gray-900 border-l border-gray-800 p-4 flex flex-col justify-between overflow-y-auto">
+          <div>
+            <label className="block text-xs text-gray-300 mb-1">
+              {code ? "اطلب تعديلاً على الموقع:" : `اوصف الموقع أو المتجر (بـ ${currentCurrencyObj.code}):`}
+            </label>
+            <textarea
+              rows={4}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="مثال: متجر إلكتروني لبيع الساعات الفاخرة..."
+              className="w-full bg-gray-800 border border-gray-700 rounded-lg p-2.5 text-sm mb-3 outline-none"
+            />
+
+            <label className="block text-xs text-gray-300 mb-1">توجيهات الرد الآلي لزبائن الموقع:</label>
+            <textarea
+              rows={2}
+              value={autoReply}
+              onChange={(e) => setAutoReply(e.target.value)}
+              className="w-full bg-gray-800 border border-gray-700 rounded-lg p-2 text-xs text-gray-300 mb-3 outline-none"
+            />
+
+            <button
+              type="button"
+              onClick={handleGenerate}
+              disabled={loading || !prompt.trim()}
+              className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-700 py-2.5 rounded-lg text-sm font-bold"
+            >
+              {loading ? "جاري البناء..." : code ? "تعديل وحفظ الموقع ✨" : "اصنع وانشر الموقع 🚀"}
+            </button>
+
+            {code && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCode("");
+                  setActiveProjectId(null);
+                }}
+                className="w-full mt-2 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs py-2 rounded-lg"
+              >
+                + مشروع جديد من الصفر
+              </button>
+            )}
+
+            <div className="mt-6 pt-4 border-t border-gray-800">
+              <h3 className="text-xs font-bold text-gray-400 mb-2">مشاريعك المحفوظة ({projects.length})</h3>
+              <div className="space-y-2">
+                {projects.map((p) => (
+                  <div
+                    key={p.id}
+                    onClick={() => {
+                      setCode(p.code);
+                      setActiveProjectId(p.id);
+                    }}
+                    className="p-2.5 bg-gray-800 hover:bg-gray-750 border border-gray-700 rounded-lg cursor-pointer text-xs"
+                  >
+                    <p className="font-medium truncate">{p.title}</p>
+                    <a
+                      href={`/site/${p.id}`}
+                      target="_blank"
+                      onClick={(e) => e.stopPropagation()}
+                      className="text-emerald-400 text-[11px] hover:underline mt-1 inline-block"
+                    >
+                      فتح الموقع المنشور ↗
+                    </a>
+                  </div>
+                ))}
               </div>
             </div>
-            <iframe
-              srcDoc={generatedCode}
-              className="w-full h-[650px] border-0 bg-white"
-              title="Live Preview"
-            />
           </div>
-        )}
-      </main>
+
+          <div className="text-[11px] text-gray-500 text-center pt-3 border-t border-gray-800">
+            Codek AI • Global Multi-Currency
+          </div>
+          <div className="text-[11px] text-gray-500 text-center pt-3 border-t border-gray-800">
+            Codek AI • Global Multi-Currency
+          </div>
+        </aside>
+
+        <main className="flex-1 bg-gray-950">
+          {!code ? (
+            <div className="h-full flex items-center justify-center text-gray-500 text-sm">
+              اختر العملة واكتب فكرة مشروعك على اليمين للبدء
+            </div>
+          ) : activeTab === "preview" ? (
+            <iframe srcDoc={code} className="w-full h-full bg-white border-0" sandbox="allow-scripts" />
+          ) : (
+            <pre dir="ltr" className="p-6 text-xs text-green-400 overflow-auto h-full font-mono">
+              {code}
+            </pre>
+          )}
+        </main>
+      </div>
+
+      {showWithdrawModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+          <form onSubmit={handleWithdrawRequest} className="bg-gray-900 border border-gray-700 p-6 rounded-2xl w-full max-w-md space-y-4">
+            <h3 className="text-lg font-bold">سحب الأرباح ({currentCurrencyObj.name})</h3>
+            <p className="text-xs text-gray-400">
+              الرصيد المتاح:{" "}
+              <strong className="text-emerald-400">
+                {(userBalances[selectedCurrency] || 0).toFixed(2)} {currentCurrencyObj.symbol}
+              </strong>{" "}
+              (الحد الأدنى: {currentCurrencyObj.minWithdraw} {currentCurrencyObj.symbol})
+            </p>
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">وسيلة الاستلام:</label>
+              <select
+                value={payoutMethod}
+                onChange={(e) => setPayoutMethod(e.target.value)}
+                className="w-full bg-gray-800 border border-gray-700 rounded-lg p-2.5 text-sm"
+              >
+                <option value="Bank Transfer / IBAN">تحويل بنكي دولي أو محلي (IBAN)</option>
+                <option value="PayPal">PayPal</option>
+                <option value="Payoneer">Payoneer</option>
+                <option value="InstaPay / Vodafone Cash">إنستا باي / فودافون كاش (لمصر)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-gray-400 mb-1">بيانات الحساب (IBAN / إيميل PayPal / رقم المحفظة):</label>
+              <input
+                type="text"
+                required
+                value={payoutDetails}
+                onChange={(e) => setPayoutDetails(e.target.value)}
+                placeholder="أدخل تفاصيل حساب الاستلام بدقة"
+                className="w-full bg-gray-800 border border-gray-700 rounded-lg p-2.5 text-sm"
+              />
+            </div>
+            <div className="flex gap-2 justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setShowWithdrawModal(false)}
+                className="px-4 py-2 text-xs text-gray-400 hover:text-white"
+              >
+                إلغاء
+              </button>
+              <button
+                type="submit"
+                className="bg-emerald-600 hover:bg-emerald-700 px-4 py-2 rounded-lg text-xs font-bold"
+              >
+                تأكيد طلب السحب
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
