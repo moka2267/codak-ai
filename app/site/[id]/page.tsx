@@ -1,25 +1,28 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
 import { supabase } from "../../../supabase";
 
 export default function PublicSitePage() {
-  const params = useParams();
   const [project, setProject] = useState<{ code: string; title: string } | null>(null);
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
-    if (!params?.id) return;
+    const id = window.location.pathname.split("/").pop();
+    if (!id) {
+      setNotFound(true);
+      return;
+    }
+
     supabase
       .from("projects")
       .select("code, title")
-      .eq("id", params.id)
+      .eq("id", id)
       .single()
       .then(({ data }) => {
         if (data) setProject(data);
         else setNotFound(true);
       });
-  }, [params?.id]);
+  }, []);
 
   if (notFound) {
     return (
