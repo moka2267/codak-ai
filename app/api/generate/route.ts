@@ -33,7 +33,7 @@ Rules:
     ];
 
        const proto = "https" + ":" + "/" + "/";
-    const groqUrl = proto + "api" + "." + "groq" + "." + "com" + "/openai/v1/chat/completions";
+       const groqUrl = new URL("/openai/v1/chat/completions", "https://groq.com").toString();
     const response = await fetch(groqUrl, {
       method: "POST",
       headers: {
