@@ -19,6 +19,7 @@ const SUPPORTED_CURRENCIES = [
   { code: "EGP", symbol: "ج.م", name: "الجنيه المصري (EGP)", minWithdraw: 250 },
 ];
 
+
 export default function Home() {
   const [user, setUser] = useState<any>(null);
   const [authMode, setAuthMode] = useState<"login" | "register">("register");
