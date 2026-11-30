@@ -3,14 +3,15 @@ import { supabase } from "../../../supabase";
 
 export async function POST(req: Request) {
   try {
-    const { prompt, currentCode, autoReply } = await req.json();
+    const { prompt, currentCode } = await req.json();
 
     if (!prompt) {
       return NextResponse.json({ error: "يرجى كتابة وصف الموقع أولاً" }, { status: 400 });
     }
 
-    if (!process.env.GROQ_API_KEY) {
-      return NextResponse.json({ error: "مفتاح GROQ_API_KEY غير مضاف في Vercel!" }, { status: 500 });
+    const apiKey = process.env.GROQ_API_KEY?.trim();
+    if (!apiKey) {
+      return NextResponse.json({ error: "مفتاح GROQ_API_KEY غير موجود في Vercel" }, { status: 500 });
     }
 
     const systemPrompt = `You are an expert e-commerce web designer. Build a complete, vibrant, modern, responsive HTML online store based on the user's request.
@@ -30,51 +31,28 @@ Rules:
         : [{ role: "user", content: prompt }]),
     ];
 
-    const modelsRes = await fetch("https://groq.com", {
-      headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
-    });
-    const modelsText = await modelsRes.text();
-    let modelsData: any = {};
-    try {
-      modelsData = JSON.parse(modelsText);
-    } catch {
-      return NextResponse.json({ error: "تأكد من صحة مفتاح GROQ_API_KEY في Vercel" }, { status: 500 });
-    }
-
-    const availableModels = Array.isArray(modelsData.data)
-      ? modelsData.data.map((m: { id: string }) => m.id).filter((id: string) => !id.includes("whisper") && !id.includes("guard"))
-      : [];
-
-    const selectedModel =
-      availableModels.find((id: string) => id.includes("70b") || id.includes("qwen") || id.includes("llama")) ||
-      availableModels.at(0) ||
-      "llama-3.3-70b-versatile";
-
     const response = await fetch("https://groq.com", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+        Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: selectedModel,
+        model: "llama-3.3-70b-versatile",
         messages,
         temperature: 0.6,
       }),
     });
 
     const rawText = await response.text();
-    let data: any;
-    try {
-      data = JSON.parse(rawText);
-    } catch {
-      return NextResponse.json({ error: `رد غير صالح من Groq (${response.status})` }, { status: 500 });
-    }
-
     if (!response.ok) {
-      return NextResponse.json({ error: data.error?.message || "خطأ من Groq API" }, { status: 500 });
+      return NextResponse.json(
+        { error: `رد Groq (${response.status}): ${rawText.slice(0, 150)}` },
+        { status: 500 }
+      );
     }
 
+    const data = JSON.parse(rawText);
     const firstChoice = Array.isArray(data.choices) ? data.choices.at(0) : null;
     let code = firstChoice?.message?.content || "";
     code = code.replace(/```html/gi, "").replace(/```/g, "").trim();
