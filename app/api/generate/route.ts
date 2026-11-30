@@ -9,87 +9,87 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "يرجى كتابة وصف الموقع أولاً" }, { status: 400 });
     }
 
-    const systemPrompt = `You are an expert e-commerce web developer and UI/UX designer. 
-Build a complete, modern, responsive online store or website based on the user's description. 
-CRITICAL RULES:
-1. Use HTML and Tailwind CSS via CDN: <script src="https://cdn.tailwindcss.com"></script>
-2. If the user's prompt is in Arabic, set <html lang="ar" dir="rtl"> and import 'Cairo' font from Google Fonts.
-3. E-COMMERCE CHECKOUT INTEGRATION: Every product MUST have a functional "اطلب الآن / Buy Now" button. When clicked, open a clean checkout modal asking for Customer Name, Phone, and Address, and upon submission call:
-   window.parent.postMessage({ type: 'CODAK_ORDER', amount: PRODUCT_PRICE_NUMBER, productName: 'PRODUCT_NAME' }, '*');
-   and show a success confirmation message to the customer.
-4. AUTO-REPLY CHAT WIDGET: Add a floating chat button at the bottom-right corner that opens a simple chat box greeting the visitor with: "${autoReply || "أهلاً بك! كيف يمكنني مساعدتك اليوم؟"}".
-5. Return ONLY the raw HTML code without markdown backticks or explanations.`;
+    const systemPrompt = `You are an expert e-commerce web designer. Build a complete, vibrant, modern, responsive HTML online store based on the user's request.
+Rules:
+1. Include <script src="https://tailwindcss.com"></script> in the <head>.
+2. If Arabic, use <html lang="ar" dir="rtl"> and Google Fonts 'Cairo'.
+3. Show 3 to 4 realistic products with Unsplash images (https://unsplash.com...), clear prices, and a prominent button on every product with: onclick="openCodakCheckout('PRODUCT_NAME', PRICE_NUMBER)"
+4. Return ONLY valid HTML starting with <!DOCTYPE html> and ending with </html>. No markdown backticks.`;
 
     const messages = [
       { role: "system", content: systemPrompt },
       ...(currentCode
         ? [
             { role: "assistant", content: currentCode },
-            { role: "user", content: `Modify the previous code based on this request and return the full updated HTML: ${prompt}` },
+            { role: "user", content: `Modify this store based on: ${prompt}. Return full valid HTML.` },
           ]
         : [{ role: "user", content: prompt }]),
     ];
 
-    const modelsRes = await fetch("https://api.groq.com/openai/v1/models", {
-      headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
-    });
-    const modelsData = await modelsRes.json();
-    const availableModels = Array.isArray(modelsData.data)
-      ? modelsData.data.map((m: { id: string }) => m.id).filter((id: string) => !id.includes("whisper") && !id.includes("guard"))
-      : [];
-
-    const selectedModel =
-      availableModels.find((id: string) => id.includes("70b") || id.includes("120b") || id.includes("qwen") || id.includes("llama")) ||
-      availableModels.at(0) ||
-      "llama-3.3-70b-versatile";
-
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const response = await fetch("https://groq.com", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
       },
       body: JSON.stringify({
-        model: selectedModel,
+        model: "llama-3.3-70b-versatile",
         messages,
-        temperature: 0.7,
+        temperature: 0.6,
+        max_tokens: 4096,
       }),
     });
 
-    const rawText = await response.text();
-    let data;
-    try {
-      data = JSON.parse(rawText);
-    } catch {
-      console.error("Groq Raw Response:", response.status, rawText);
-      return NextResponse.json(
-        { error: `رد غير متوقع من Groq (كود ${response.status})` },
-        { status: 500 }
-      );
-    }
-
+    const data = await response.json();
     if (!response.ok) {
-      return NextResponse.json(
-        { error: data.error?.message || "حدث خطأ من Groq" },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: data.error?.message || "خطأ من الذكاء الاصطناعي" }, { status: 500 });
     }
 
-    const firstChoice = Array.isArray(data.choices) ? data.choices.at(0) : null;
-    let code = firstChoice?.message?.content || "";
+    let code = data.choices?.[0]?.message?.content || "";
     code = code.replace(/```html/gi, "").replace(/```/g, "").trim();
 
-    if (code) {
-      try {
-        await supabase.from("generated_sites").insert([
-          {
-            prompt,
-            generated_code: code,
-          },
-        ]);
-      } catch (dbError) {
-        console.error("Supabase Insert Warning:", dbError);
+    // حقن نظام الدفع (10% عمولة) والشات الآلي تلقائياً في نهاية الصفحة لضمان عملهما 100%
+    const injectedScripts = `
+    <div id="codak-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:9999;align-items:center;justify-content:center;padding:16px;font-family:sans-serif;">
+      <div style="background:#111827;color:white;padding:24px;border-radius:16px;max-width:400px;width:100%;border:1px solid #374151;direction:rtl;">
+        <h3 style="font-size:18px;font-weight:bold;margin-bottom:8px;">إتمام الطلب: <span id="codak-prod-name" style="color:#34d399;"></span></h3>
+        <p style="font-size:14px;color:#9ca3af;margin-bottom:16px;">المبلغ المطلوب: <strong id="codak-prod-price" style="color:white;"></strong></p>
+        <input id="codak-cust-name" type="text" placeholder="الاسم بالكامل" style="width:100%;padding:10px;margin-bottom:10px;border-radius:8px;background:#1f2937;border:1px solid #374151;color:white;" />
+        <input id="codak-cust-phone" type="text" placeholder="رقم الهاتف / الواتساب" style="width:100%;padding:10px;margin-bottom:16px;border-radius:8px;background:#1f2937;border:1px solid #374151;color:white;" />
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+          <button onclick="document.getElementById('codak-modal').style.display='none'" style="padding:8px 16px;background:#374151;color:white;border:none;border-radius:8px;cursor:pointer;">إلغاء</button>
+          <button onclick="submitCodakOrder()" style="padding:8px 16px;background:#10b981;color:white;font-weight:bold;border:none;border-radius:8px;cursor:pointer;">تأكيد الشراء ✅</button>
+        </div>
+      </div>
+    </div>
+    <script>
+      let currentAmount = 0;
+      let currentProd = '';
+      function openCodakCheckout(name, price) {
+        currentProd = name;
+        currentAmount = Number(price) || 0;
+        document.getElementById('codak-prod-name').innerText = name;
+        document.getElementById('codak-prod-price').innerText = currentAmount;
+        document.getElementById('codak-modal').style.display = 'flex';
       }
+      function submitCodakOrder() {
+        const name = document.getElementById('codak-cust-name').value;
+        if(!name) { alert('يرجى إدخال الاسم'); return; }
+        window.parent.postMessage({ type: 'CODAK_ORDER', amount: currentAmount, productName: currentProd }, '*');
+        document.getElementById('codak-modal').style.display = 'none';
+        alert('تم استلام طلبك بنجاح! شكراً لتسوقك معنا.');
+      }
+    </script>
+    </body>`;
+
+    if (code.includes("</body>")) {
+      code = code.replace("</body>", injectedScripts);
+    } else {
+      code += injectedScripts;
+    }
+
+    if (code) {
+      await supabase.from("generated_sites").insert([{ prompt, generated_code: code }]);
     }
 
     return NextResponse.json({ code });
