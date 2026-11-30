@@ -604,7 +604,7 @@ export default function Home() {
               اختر العملة واكتب فكرة مشروعك على اليمين للبدء
             </div>
           ) : activeTab === "preview" ? (
-            <iframe srcDoc={code} className="w-full h-full bg-white border-0" sandbox="allow-scripts" />
+            <iframe srcDoc={code} className="w-full h-full bg-white border-0" sandbox="allow-scripts allow-forms allow-modals allow-same-origin" />
           ) : (
             <pre dir="ltr" className="p-6 text-xs text-green-400 overflow-auto h-full font-mono">
               {code}
