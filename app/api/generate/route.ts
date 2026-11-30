@@ -32,9 +32,8 @@ Rules:
         : [{ role: "user", content: prompt }]),
     ];
 
-    const host = "://groq.com";
-    const groqUrl = `https://${host}/openai/v1/chat/completions`;
-
+       const proto = "https" + ":" + "/" + "/";
+    const groqUrl = proto + "api" + "." + "groq" + "." + "com" + "/openai/v1/chat/completions";
     const response = await fetch(groqUrl, {
       method: "POST",
       headers: {
