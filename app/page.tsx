@@ -218,7 +218,7 @@ export default function Home() {
 
             <div className="flex items-center gap-3">
               <a
-                href={`https://wa.me{SUPPORT_PHONE}`}
+                href={`https://wa.me/201211499704`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hidden sm:inline-block text-xs text-gray-300 hover:text-emerald-400 transition"
@@ -392,7 +392,7 @@ export default function Home() {
                            <div className="md:text-left">
                 <p className="text-xs text-gray-400 mb-1">للدعم الفني وتواصل التجار (واتساب / اتصال):</p>
                 <a
-                  href={`https://wa.me{SUPPORT_PHONE}`}
+                  href={`https://wa.me/201211499704`}
                   target="_blank"
                   rel="noopener noreferrer"
                   dir="ltr"
@@ -502,7 +502,7 @@ export default function Home() {
           )}
 
           <a
-            href={`https://wa.me{SUPPORT_PHONE}`}
+            href={`https://wa.me/201211499704`}
             target="_blank"
             rel="noopener noreferrer"
             className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 px-2.5 py-1.5 rounded-lg text-xs"
