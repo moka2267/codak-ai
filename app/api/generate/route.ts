@@ -45,7 +45,7 @@ Rules:
       return NextResponse.json({ error: data.error?.message || "خطأ من الذكاء الاصطناعي" }, { status: 500 });
     }
 
-    let code = data.choices?.[0]?.message?.content || "";
+   let code = data.choices?.[0]?.message?.content || "";
     code = code.replace(/```html/gi, "").replace(/```/g, "").trim();
 
     // حقن نظام الدفع (10% عمولة) والشات الآلي تلقائياً في نهاية الصفحة لضمان عملهما 100%
