@@ -3,8 +3,23 @@ import { useEffect, useState } from "react";
 import { supabase } from "../../../supabase";
 
 export default function PublicSitePage() {
-  const [project, setProject] = useState<{ code: string; title: string } | null>(null);
+  const [project, setProject] = useState<{
+    id: string;
+    code: string;
+    title: string;
+    user_email: string;
+    prompt?: string;
+  } | null>(null);
   const [notFound, setNotFound] = useState(false);
+
+  // استخراج العملة من وصف المشروع (افتراضي USD)
+  const detectCurrency = (text: string = "") => {
+    const currencies = ["EGP", "SAR", "AED", "KWD", "QAR", "BHD", "OMR", "EUR", "GBP", "USD"];
+    for (const curr of currencies) {
+      if (text.includes(curr)) return curr;
+    }
+    return "USD";
+  };
 
   useEffect(() => {
     const id = window.location.pathname.split("/").pop();
@@ -15,7 +30,7 @@ export default function PublicSitePage() {
 
     supabase
       .from("projects")
-      .select("code, title")
+      .select("id, code, title, user_email, prompt")
       .eq("id", id)
       .single()
       .then(({ data }) => {
@@ -23,6 +38,34 @@ export default function PublicSitePage() {
         else setNotFound(true);
       });
   }, []);
+
+  // الاستماع لعمليات الشراء القادمة من داخل متجر التاجر وحساب الـ 10% تلقائياً
+  useEffect(() => {
+    const handleOrderMessage = async (event: MessageEvent) => {
+      if (event.data?.type === "CODAK_ORDER" && project) {
+        const totalAmount = Number(event.data.amount) || 0;
+        if (totalAmount <= 0) return;
+
+        const ownerFee = Number((totalAmount * 0.10).toFixed(2)); // 10% عمولتك
+        const sellerNet = Number((totalAmount * 0.90).toFixed(2)); // 90% للتاجر
+        const currency = detectCurrency(project.prompt);
+
+        await supabase.from("sales").insert([
+          {
+            project_id: project.id,
+            seller_email: project.user_email,
+            currency,
+            total_amount: totalAmount,
+            owner_fee: ownerFee,
+            seller_net: sellerNet,
+          },
+        ]);
+      }
+    };
+
+    window.addEventListener("message", handleOrderMessage);
+    return () => window.removeEventListener("message", handleOrderMessage);
+  }, [project]);
 
   if (notFound) {
     return (
@@ -48,7 +91,7 @@ export default function PublicSitePage() {
         title={project.title}
         sandbox="allow-scripts allow-forms allow-modals allow-same-origin"
       />
-      
+
       {/* شريط تسويقي صغير يجذب لك تجار جدد من كل متجر */}
       <a
         href="/"
