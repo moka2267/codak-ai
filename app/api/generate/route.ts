@@ -14,9 +14,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "مفتاح GROQ_API_KEY غير موجود في Vercel" }, { status: 500 });
     }
 
+    const tailwindCdn = "https://" + "://tailwindcss.com";
     const systemPrompt = `You are an expert e-commerce web designer. Build a complete, vibrant, modern, responsive HTML online store based on the user's request.
 Rules:
-1. Include <script src="https://tailwindcss.com"></script> in the <head>.
+1. Include <script src="${tailwindCdn}"></script> in the <head>.
 2. If Arabic, use <html lang="ar" dir="rtl"> and Google Fonts 'Cairo'.
 3. Show 3 to 4 realistic products with clear prices, and a button on every product with: onclick="openCodakCheckout('PRODUCT_NAME', PRICE_NUMBER)"
 4. Return ONLY valid HTML starting with <!DOCTYPE html> and ending with </html>. No markdown backticks.`;
@@ -31,7 +32,9 @@ Rules:
         : [{ role: "user", content: prompt }]),
     ];
 
-    const groqUrl = ["https://groq.com", "openai", "v1", "chat", "completions"].join("/");
+    const host = "://groq.com";
+    const groqUrl = `https://${host}/openai/v1/chat/completions`;
+
     const response = await fetch(groqUrl, {
       method: "POST",
       headers: {
