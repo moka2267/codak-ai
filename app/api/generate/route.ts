@@ -31,7 +31,8 @@ Rules:
         : [{ role: "user", content: prompt }]),
     ];
 
-    const response = await fetch("https://groq.com", {
+    const groqUrl = ["https://groq.com", "openai", "v1", "chat", "completions"].join("/");
+    const response = await fetch(groqUrl, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
