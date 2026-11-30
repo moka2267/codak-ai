@@ -85,12 +85,13 @@ export default function PublicSitePage() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden">
-      <iframe
-        srcDoc={project.code}
-        className="w-full h-full border-0 m-0 p-0 block"
-        title={project.title}
-        sandbox="allow-scripts allow-forms allow-modals allow-same-origin"
-      />
+       <iframe
+     srcDoc={project.code}
+     className="w-full h-full bg-white border-0 m-0 p-0 block"
+     title={project.title}
+     sandbox="allow-scripts allow-forms allow-modals allow-same-origin"
+   />
+
 
       {/* شريط تسويقي صغير يجذب لك تجار جدد من كل متجر */}
       <a
