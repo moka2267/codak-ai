@@ -41,11 +41,24 @@ export default function PublicSitePage() {
   }
 
   return (
-    <iframe
-      srcDoc={project.code}
-      className="w-screen h-screen border-0 m-0 p-0 block"
-      title={project.title}
-      sandbox="allow-scripts allow-forms allow-modals"
-    />
+    <div className="relative w-screen h-screen overflow-hidden">
+      <iframe
+        srcDoc={project.code}
+        className="w-full h-full border-0 m-0 p-0 block"
+        title={project.title}
+        sandbox="allow-scripts allow-forms allow-modals allow-same-origin"
+      />
+      
+      {/* شريط تسويقي صغير يجذب لك تجار جدد من كل متجر */}
+      <a
+        href="/"
+        target="_blank"
+        dir="rtl"
+        className="fixed bottom-3 left-3 z-50 bg-gray-950/90 hover:bg-gray-900 text-white border border-gray-700 px-3 py-1.5 rounded-full text-[11px] font-medium shadow-lg backdrop-blur-sm flex items-center gap-1.5 transition"
+      >
+        <span className="text-emerald-400">⚡</span>
+        <span>تم البناء بواسطة <strong>Codak AI</strong></span>
+      </a>
+    </div>
   );
 }
