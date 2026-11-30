@@ -13,7 +13,7 @@ export async function POST(req: Request) {
 Rules:
 1. Include <script src="https://tailwindcss.com"></script> in the <head>.
 2. If Arabic, use <html lang="ar" dir="rtl"> and Google Fonts 'Cairo'.
-3. Show 3 to 4 realistic products with Unsplash images (https://unsplash.com...), clear prices, and a prominent button on every product with: onclick="openCodakCheckout('PRODUCT_NAME', PRICE_NUMBER)"
+3. Show 3 to 4 realistic products with clear prices, and a prominent button on every product with: onclick="openCodakCheckout('PRODUCT_NAME', PRICE_NUMBER)"
 4. Return ONLY valid HTML starting with <!DOCTYPE html> and ending with </html>. No markdown backticks.`;
 
     const messages = [
@@ -42,13 +42,13 @@ Rules:
 
     const data = await response.json();
     if (!response.ok) {
-      return NextResponse.json({ error: data.error?.message || "خطأ من الذكاء الاصطناعي" }, { status: 500 });
+      return NextResponse.json({ error: data.error?.message || "خطأ من Groq API" }, { status: 500 });
     }
 
-       let code = data.choices?.at(0)?.message?.content || "";
+    const firstChoice = Array.isArray(data.choices) ? data.choices.at(0) : null;
+    let code = firstChoice?.message?.content || "";
     code = code.replace(/```html/gi, "").replace(/```/g, "").trim();
 
-    // حقن نظام الدفع (10% عمولة) والشات الآلي تلقائياً في نهاية الصفحة لضمان عملهما 100%
     const injectedScripts = `
     <div id="codak-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:9999;align-items:center;justify-content:center;padding:16px;font-family:sans-serif;">
       <div style="background:#111827;color:white;padding:24px;border-radius:16px;max-width:400px;width:100%;border:1px solid #374151;direction:rtl;">
@@ -93,8 +93,8 @@ Rules:
     }
 
     return NextResponse.json({ code });
-  } catch (error) {
+  } catch (error: any) {
     console.error("Server Error:", error);
-    return NextResponse.json({ error: "حدث خطأ داخلي في السيرفر" }, { status: 500 });
+    return NextResponse.json({ error: "خطأ السيرفر: " + (error?.message || "غير معروف") }, { status: 500 });
   }
 }
