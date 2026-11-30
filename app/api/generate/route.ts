@@ -9,11 +9,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "يرجى كتابة وصف الموقع أولاً" }, { status: 400 });
     }
 
+    if (!process.env.GROQ_API_KEY) {
+      return NextResponse.json({ error: "مفتاح GROQ_API_KEY غير مضاف في Vercel!" }, { status: 500 });
+    }
+
     const systemPrompt = `You are an expert e-commerce web designer. Build a complete, vibrant, modern, responsive HTML online store based on the user's request.
 Rules:
 1. Include <script src="https://tailwindcss.com"></script> in the <head>.
 2. If Arabic, use <html lang="ar" dir="rtl"> and Google Fonts 'Cairo'.
-3. Show 3 to 4 realistic products with clear prices, and a prominent button on every product with: onclick="openCodakCheckout('PRODUCT_NAME', PRICE_NUMBER)"
+3. Show 3 to 4 realistic products with clear prices, and a button on every product with: onclick="openCodakCheckout('PRODUCT_NAME', PRICE_NUMBER)"
 4. Return ONLY valid HTML starting with <!DOCTYPE html> and ending with </html>. No markdown backticks.`;
 
     const messages = [
@@ -26,6 +30,26 @@ Rules:
         : [{ role: "user", content: prompt }]),
     ];
 
+    const modelsRes = await fetch("https://groq.com", {
+      headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+    });
+    const modelsText = await modelsRes.text();
+    let modelsData: any = {};
+    try {
+      modelsData = JSON.parse(modelsText);
+    } catch {
+      return NextResponse.json({ error: "تأكد من صحة مفتاح GROQ_API_KEY في Vercel" }, { status: 500 });
+    }
+
+    const availableModels = Array.isArray(modelsData.data)
+      ? modelsData.data.map((m: { id: string }) => m.id).filter((id: string) => !id.includes("whisper") && !id.includes("guard"))
+      : [];
+
+    const selectedModel =
+      availableModels.find((id: string) => id.includes("70b") || id.includes("qwen") || id.includes("llama")) ||
+      availableModels.at(0) ||
+      "llama-3.3-70b-versatile";
+
     const response = await fetch("https://groq.com", {
       method: "POST",
       headers: {
@@ -33,14 +57,20 @@ Rules:
         Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
       },
       body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
+        model: selectedModel,
         messages,
         temperature: 0.6,
-        max_tokens: 4096,
       }),
     });
 
-    const data = await response.json();
+    const rawText = await response.text();
+    let data: any;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      return NextResponse.json({ error: `رد غير صالح من Groq (${response.status})` }, { status: 500 });
+    }
+
     if (!response.ok) {
       return NextResponse.json({ error: data.error?.message || "خطأ من Groq API" }, { status: 500 });
     }
@@ -94,7 +124,6 @@ Rules:
 
     return NextResponse.json({ code });
   } catch (error: any) {
-    console.error("Server Error:", error);
     return NextResponse.json({ error: "خطأ السيرفر: " + (error?.message || "غير معروف") }, { status: 500 });
   }
 }
