@@ -39,6 +39,24 @@ Rules:
       104,116,116,112,115,58,47,47,97,112,105,46,103,114,111,113,46,99,111,109,47,111,112,101,110,97,105,47,118,49,47,99,104,97,116,47,99,111,109,112,108,101,116,105,111,110,115
     );
 
+        const modelsUrl = String.fromCharCode(
+      104,116,116,112,115,58,47,47,97,112,105,46,103,114,111,113,46,99,111,109,47,111,112,101,110,97,105,47,118,49,47,109,111,100,101,108,115
+    );
+    const modelsRes = await fetch(modelsUrl, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    const modelsData = await modelsRes.json();
+    const availableModels = Array.isArray(modelsData.data)
+      ? modelsData.data
+          .map((m: { id: string }) => m.id)
+          .filter((id: string) => !id.includes("whisper") && !id.includes("guard") && !id.includes("tts"))
+      : [];
+
+    const selectedModel =
+      availableModels.find((id: string) => id.includes("70b") || id.includes("qwen") || id.includes("llama") || id.includes("gpt")) ||
+      availableModels.at(0) ||
+      "llama-3.1-8b-instant";
+
     const response = await fetch(groqUrl, {
       method: "POST",
       headers: {
@@ -46,11 +64,12 @@ Rules:
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: "llama-3.3-70b-versatile",
+        model: selectedModel,
         messages,
         temperature: 0.6,
       }),
     });
+    
 
     const rawText = await response.text();
     if (!response.ok) {
